@@ -2,27 +2,35 @@
 
 [English](README.md) | [العربية](README.ar.md)
 
+*Shurfa* ist Arabisch für Balkon. Das hier ist die Verkaufsseite eines Turms, den es nur auf dem Papier gibt.
+
 [![Ein zwölfstöckiger Turm am Meer in der Abenddämmerung, einige Fenster leuchten](docs/tower.jpg)](https://alfares8.github.io/shurfa-tower/?lang=de)
 
-**Ausprobieren: <https://alfares8.github.io/shurfa-tower/?lang=de>**
+Demo: <https://alfares8.github.io/shurfa-tower/?lang=de>
 
-Eine Verkaufsseite für einen Turm, den es noch nicht gibt. Jedes helle Fenster ist eine freie Wohnung. Käufer gehen um den Turm, bewegen die Sonne, wählen Zimmer und Preis, und die Fenster antworten. Dann stellen sie sich auf den Balkon einer Wohnung und sehen, was sie von dort sehen würden.
+Jedes helle Fenster gehört zu einer Wohnung, die noch frei ist. Besucher gehen um den Turm und stellen Uhrzeit, Zimmerzahl und Preisgrenze ein. Die Fenster unpassender Wohnungen werden dunkel. Von dort geht es auf den Balkon, mit dem Blick, den man später hätte.
 
 [![Der Blick von einem Balkon im siebten Stock: zwei Sessel, Segelboote und die Sonne knapp über dem Meer](docs/balcony.jpg)](https://alfares8.github.io/shurfa-tower/?lang=de&flat=7F)
 
-*Shurfa* ist Arabisch für Balkon.
+## Das Gebäude
 
-## Aufbau
+`packages/core/src/tower.ts` beschreibt die Front und die geschwungenen Balkone mit ein paar Formeln. 3D-Modell, Grundrisse, Flächen, Preise und Sonnenstunden werden daraus berechnet. Wer dort eine Ecke verschiebt, ändert auch den Preis der Wohnung dahinter.
 
-| Ordner | Aufgabe | Werkzeuge |
-| --- | --- | --- |
-| `packages/core` | Form des Turms, Wohnungen, Sonnenstand, Suche, Reservierungen | TypeScript, Zod |
-| `apps/web` | Die Seite und die 3D-Szene | React, TypeScript, Tailwind CSS, Three.js, GSAP, Framer Motion |
-| `apps/api` | Freie Wohnungen, Reservierungen, Live-Aktualisierung | Node.js, Express, SQLite |
+Der Sonnenstand folgt den einfachen Formeln des US Naval Observatory, für eine Küste auf 25 Grad Nord. Ob ein Balkon Sonne hat, zeigen Strahlen vom Balkon zur Sonne. Der Balkon darüber kann ihnen im Weg sein.
+
+## Die Szene
+
+Hinter dem Glas gibt es keine Zimmer. Ein Shader verfolgt für jeden Bildpunkt eines Fensters den Blick in einen gedachten Kasten und malt, was er dort treffen würde: Wand, Boden, Sofa oder Vorhang. Eine kleine Textur mit einem Texel je Wohnung sagt, wo Licht brennt.
+
+Auch Himmel, Wolken, Wasser, Palmen und Stadt sind berechnet. Die Seite braucht keine Bilddateien und lädt rund 400 kB. Fällt die Szene unter 48 Bilder pro Sekunde, senkt sie Auflösung, Spiegelung und Leuchten. `?quality=0` bis `?quality=3` hält eine der vier Stufen fest, das hilft beim Testen.
+
+Alle Wohnungen stehen auch in einer Liste, für Browser ohne WebGL, für Tastatur und Screenreader.
+
+## Reservierungen
+
+Eine Reservierung hält die Wohnung 48 Stunden. In SQLite ist die Wohnung der Primärschlüssel, also gibt es nie mehr als eine. Im Test reservieren zwanzig Käufer gleichzeitig dieselbe Wohnung, und einer bekommt sie. Offene Seiten hören auf `GET /api/taken/events` und erfahren, welche Wohnungen weg sind, ohne Namen.
 
 ## Starten
-
-Voraussetzung ist Node.js ab Version 22.13.
 
 ```bash
 npm install
@@ -30,31 +38,18 @@ cp apps/api/.env.example apps/api/.env
 npm run dev:api
 ```
 
-In einem zweiten Terminal:
+Und in einem zweiten Terminal:
 
 ```bash
 VITE_API_URL=http://localhost:4000 npm run dev:web
 ```
 
-Ohne `VITE_API_URL` läuft die Seite als Demo und sendet nichts. Tests startet `npm test`.
+Voraussetzung ist Node.js ab Version 22.13. Ohne `VITE_API_URL` läuft die Seite als Demo und sendet nichts. Die Tests startet `npm test`.
 
-## Warum so gebaut
-
-- **Der Turm ist eine Formel.** 3D-Modell, Grundrisse, Flächen, Preise und Sonnenstunden kommen aus `tower.ts` und beschreiben deshalb immer dasselbe Gebäude.
-- **Die Sonne ist echt.** Ihr Stand folgt den Formeln des US Naval Observatory. „Sonne auf dem Balkon“ weiß auch, wann der Balkon darüber im Weg ist.
-- **Die Zimmer gibt es nicht.** Hinter dem Glas stehen weder Möbel noch Wände. Ein Shader rechnet für jeden Bildpunkt aus, worauf der Blick treffen würde.
-- **Ein Licht ist ein Byte.** Der Zustand aller Wohnungen ist eine kleine Textur.
-- **Keine Bilddateien.** Himmel, Wolken, Wasser, Palmen und Stadt zeichnet der Code. Die Seite lädt rund 400 kB.
-- **Schwache Grafikchips bleiben flüssig.** Unter 48 Bildern pro Sekunde senkt die Szene Auflösung, Spiegelung und Leuchten.
-- **Eine zweite Reservierung verweigert die Datenbank.** Die Wohnung ist der Primärschlüssel.
-- **Es geht auch ohne 3D.** Alle Wohnungen stehen auch in einer Liste, für Tastatur, Screenreader und alte Geräte.
-- **Zwölf Sprachen, je eine Datei.** Fehlt ein Text, bricht der Build ab.
+Die Regeln liegen in `packages/core`, die Seite in `apps/web` (React, Tailwind CSS, Three.js, GSAP, Framer Motion), der Server in `apps/api` (Express, SQLite). Jede der zwölf Sprachen ist eine Datei in `apps/web/src/i18n`.
 
 ## Grenzen
 
-- Turm, Wohnungen und Preise sind erfunden.
-- Die veröffentlichte Seite ist eine Demo. Reservierungen bleiben im Browser und sind nach dem Neuladen weg. Die API läuft auf dem eigenen Rechner oder bei jedem Node.js-Hoster.
-- Die Wände in den Wohnungen sind nicht geplant, der Grundriss zeigt nur den Umriss.
-- Die neun Übersetzungen außer Arabisch, Englisch und Deutsch sollte ein Muttersprachler lesen, bevor ein echtes Projekt sie nutzt.
+Turm, Wohnungen und Preise sind erfunden. Die Innenwände der Wohnungen hat niemand geplant, deshalb zeigen die Grundrisse nur den Umriss. Hinter der veröffentlichten Seite steht kein Server, Reservierungen sind nach dem Neuladen weg. Neun der zwölf Übersetzungen warten noch auf einen Muttersprachler.
 
 Gebaut mit Hilfe von Claude (KI).
