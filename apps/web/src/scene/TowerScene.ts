@@ -55,8 +55,10 @@ const QUALITIES = [
 ] as const;
 const SMOOTH_FPS = 48;
 const FRAMES_TO_JUDGE = 45;
-/** The shadow is drawn again when the sun has moved this far, as a cosine: a third of a degree. */
-const SHADOW_STEP = Math.cos(Math.PI / 540);
+/** The shadow is drawn again when the sun has moved this far, as a cosine: three quarters of a degree. */
+const SHADOW_STEP = Math.cos(Math.PI / 240);
+/** While the sun moves, every frame costs more. Such frames say little about the frames to come. */
+const SETTLED_AFTER = 400;
 
 function createRailingMaterial(sky: SkyUniforms): ShaderMaterial {
   return new ShaderMaterial({
@@ -130,6 +132,7 @@ export class TowerScene {
   #lastFrame = 0;
   #quality = 0;
   #judged = { frames: 0, seconds: 0 };
+  #sunMovedAt = 0;
   #changed = true;
 
   /** `quality` fixes one of the steps from best (0) to fastest, for tests and pictures. */
@@ -178,6 +181,7 @@ export class TowerScene {
   }
 
   setSun(sun: SunPosition): void {
+    this.#sunMovedAt = performance.now();
     const mood = moodAt(sun.altitude);
     const direction = towardsSun(sun);
     applyMood(this.#sky, mood, direction);
@@ -383,6 +387,10 @@ export class TowerScene {
   #judge(seconds: number): void {
     // The first frames are busy loading, and a hidden page does not draw at all.
     if (this.#still || this.#fixedQuality || seconds > 0.25 || this.#quality === QUALITIES.length - 1) return;
+    if (this.#quality > 0 && performance.now() - this.#sunMovedAt < SETTLED_AFTER) {
+      this.#judged = { frames: 0, seconds: 0 };
+      return;
+    }
     this.#judged.frames += 1;
     if (this.#judged.frames <= 10) return;
     this.#judged.seconds += seconds;
