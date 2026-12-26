@@ -49,6 +49,7 @@ export function createSea(sky: SkyUniforms, mirrorSize: { width: number; height:
   });
   water.rotation.x = -Math.PI / 2;
   water.position.y = SEA_LEVEL;
+  water.renderOrder = 1;
   const material = water.material as ShaderMaterial;
   Object.assign(material.uniforms, sky);
   material.fragmentShader = /* glsl */ `

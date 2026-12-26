@@ -3,14 +3,15 @@ import { gsap } from 'gsap';
 import {
   DirectionalLight,
   DoubleSide,
-  HalfFloatType,
   HemisphereLight,
   NeutralToneMapping,
   PCFShadowMap,
   PerspectiveCamera,
   Raycaster,
+  RGBFormat,
   Scene,
   ShaderMaterial,
+  UnsignedInt101111Type,
   Vector2,
   Vector3,
   WebGLRenderer,
@@ -47,11 +48,10 @@ const CLICK_DISTANCE = 5;
 
 /** From best to fastest. A device that cannot keep up moves one step down, never up again. */
 const QUALITIES = [
-  { ratio: 1.5, mirror: 1024, samples: 4, bloom: true },
-  { ratio: 1, mirror: 640, samples: 4, bloom: true },
-  { ratio: 1, mirror: 512, samples: 2, bloom: true },
-  { ratio: 1, mirror: 384, samples: 2, bloom: false },
-  { ratio: 0.75, mirror: 384, samples: 2, bloom: false },
+  { ratio: 1.5, mirror: 1024, bloom: true },
+  { ratio: 1, mirror: 640, bloom: true },
+  { ratio: 1, mirror: 448, bloom: false },
+  { ratio: 0.75, mirror: 384, bloom: false },
 ] as const;
 const SMOOTH_FPS = 48;
 const FRAMES_TO_JUDGE = 45;
@@ -162,7 +162,8 @@ export class TowerScene {
     this.#scene.add(createSky(this.#sky), this.#building.group, this.#surroundings.group, this.#sea, this.#sun, this.#sun.target, this.#ambient);
 
     this.#camera.layers.enable(DETAILS);
-    const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 });
+    // Half the memory traffic of the usual format, which is what small graphics chips lack.
+    const target = new WebGLRenderTarget(1, 1, { format: RGBFormat, type: UnsignedInt101111Type, samples: 4 });
     this.#composer = new EffectComposer(this.#renderer, target);
     this.#bloom = new UnrealBloomPass(new Vector2(1, 1), 0.3, 0.8, 0.95);
     this.#composer.addPass(new RenderPass(this.#scene, this.#camera));
@@ -372,11 +373,6 @@ export class TowerScene {
     this.#renderer.setSize(width, height, false);
     this.#composer.setPixelRatio(ratio);
     this.#composer.setSize(width, height);
-    for (const target of [this.#composer.renderTarget1, this.#composer.renderTarget2]) {
-      if (target.samples === quality.samples) continue;
-      target.samples = quality.samples;
-      target.dispose();
-    }
     this.#bloom.enabled = quality.bloom;
     this.#bloom.setSize((width * ratio) / 2, (height * ratio) / 2);
     const mirror = (this.#sea.material as ShaderMaterial).uniforms['mirrorSampler']!.value as Texture;

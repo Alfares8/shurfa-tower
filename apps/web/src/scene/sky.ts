@@ -65,7 +65,7 @@ const NOISE_GLSL = /* glsl */ `
   float layers(vec2 p) {
     float sum = 0.0;
     float weight = 0.5;
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 4; i++) {
       sum += weight * noise(p);
       p = mat2(1.6, 1.2, -1.2, 1.6) * p + 3.7;
       weight *= 0.5;
@@ -127,6 +127,7 @@ export function createSky(uniforms: SkyUniforms): Mesh {
   });
   const sky = new Mesh(new SphereGeometry(3000, 48, 24), material);
   sky.frustumCulled = false;
-  sky.renderOrder = -1;
+  // Drawn last, so the costly clouds are only worked out where nothing stands in front of them.
+  sky.renderOrder = 2;
   return sky;
 }
