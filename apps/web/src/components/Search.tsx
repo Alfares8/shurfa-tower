@@ -27,7 +27,7 @@ export const Search = memo(function Search({ wishes, found, onWishes, onPick }: 
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1" role="group" aria-labelledby="rooms-label">
         <p id="rooms-label">{texts.rooms}</p>
-        <div className="flex gap-1.5">
+        <div className="ms-auto flex gap-1.5">
           {ROOMS.map((size) => (
             <Toggle key={size} on={rooms.includes(size)} onChange={(on) => toggleRooms(size, on)}>
               {size}
@@ -38,7 +38,7 @@ export const Search = memo(function Search({ wishes, found, onWishes, onPick }: 
 
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1" role="group" aria-labelledby="sun-label">
         <p id="sun-label">{texts.sun}</p>
-        <div className="flex gap-1.5">
+        <div className="ms-auto flex gap-1.5">
           {SUNS.map((time) => (
             <Toggle key={time} on={sun === time} onChange={(on) => onWishes({ ...wishes, sun: on ? time : null })}>
               {texts[time]}

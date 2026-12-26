@@ -98,7 +98,8 @@ export function createFacadeMaterial(sky: SkyUniforms, lamps: LampUniforms): Sha
         /* The room as a box: x along the front, y up, z inwards. */
         vec3 ray = vec3(dot(view, vAlong), view.y, -dot(view, outward));
         ray = sign(ray) * max(abs(ray), 1e-4);
-        vec3 from = vec3(vInRoom, 0.0);
+        /* Kept inside the frame: at its rim the values overshoot and would draw a bright line. */
+        vec3 from = vec3(clamp(vInRoom, vec2(0.01), box.xy - 0.01), 0.0);
         vec3 reach = (step(0.0, ray) * box - from) / ray;
         float hit = min(reach.x, min(reach.y, reach.z));
         vec3 at = from + ray * hit;

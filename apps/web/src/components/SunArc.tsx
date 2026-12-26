@@ -14,6 +14,9 @@ const yOf = (season: Season, minute: number): number => {
   return altitude > 0 ? HORIZON - (altitude / 90) * (HORIZON - 9) : HORIZON - Math.max(altitude, -60) * 0.26;
 };
 
+/** A point of the drawing in percent, for the parts that must not shrink with it. */
+const place = (minute: number, y: number) => ({ left: `${(xOf(minute) / WIDTH) * 100}%`, top: `${(y / HEIGHT) * 100}%` });
+
 function curve(season: Season, { start, end }: Span): string {
   const points: string[] = [];
   for (let minute = start; minute < end; minute += 10) points.push(`${xOf(minute).toFixed(1)} ${yOf(season, minute).toFixed(1)}`);
@@ -53,20 +56,24 @@ export function SunArc({ season, minute, sunny, playing, onMinute, onSeason, onP
         </svg>
       </button>
 
-      <div className="relative order-last w-full sm:order-none" dir="ltr">
+      <div className="relative order-last mb-5 w-full sm:order-none sm:mb-2" dir="ltr">
         <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="block w-full overflow-visible" aria-hidden="true">
-          <line x1={0} x2={WIDTH} y1={HORIZON} y2={HORIZON} className="stroke-cream/35" strokeWidth={1} />
-          <path d={day} className="fill-none stroke-cream/55" strokeWidth={1.5} strokeDasharray="2 5" strokeLinecap="round" />
+          <line x1={0} x2={WIDTH} y1={HORIZON} y2={HORIZON} className="stroke-cream/35" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+          <path d={day} className="fill-none stroke-cream/55" strokeWidth={1.5} strokeDasharray="2 5" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
           {sunny.map((span) => (
-            <path key={span.start} d={curve(season, span)} className="fill-none stroke-lamp" strokeWidth={5} strokeLinecap="round" />
+            <path key={span.start} d={curve(season, span)} className="fill-none stroke-lamp" strokeWidth={5} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
           ))}
-          {[light.start, light.end].map((time) => (
-            <text key={time} x={xOf(time)} y={HORIZON + 15} textAnchor="middle" className="fill-cream text-[11px] tabular-nums">
-              {formatTime(time)}
-            </text>
-          ))}
-          <circle cx={xOf(minute)} cy={yOf(season, minute)} r={9} className={up ? 'fill-lamp' : 'fill-dusk stroke-cream'} strokeWidth={1.5} />
         </svg>
+        {[light.start, light.end].map((time) => (
+          <span key={time} className="absolute mt-3.5 -translate-x-1/2 text-xs leading-none tabular-nums" style={place(time, HORIZON)} aria-hidden="true">
+            {formatTime(time)}
+          </span>
+        ))}
+        <span
+          className={`absolute size-5 -translate-1/2 rounded-full border-[1.5px] ${up ? 'border-lamp bg-lamp' : 'border-cream bg-dusk'}`}
+          style={place(minute, yOf(season, minute))}
+          aria-hidden="true"
+        />
         <input
           type="range"
           aria-label={texts.time}

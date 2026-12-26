@@ -225,11 +225,20 @@ function createBoats(): Group {
   sail.setAttribute('position', new BufferAttribute(new Float32Array([0.2, 1.2, 0, 0.2, 13, 0, 5, 1.6, 0, -0.3, 1.2, 0, -0.3, 11, 0, -4.4, 1.4, 0, -5, 0.2, 0.9, 5.6, 0.7, 0, -5, 0.2, -0.9]), 3));
   sail.computeVertexNormals();
   const cloth = new MeshStandardMaterial({ color: '#f6f1e6', roughness: 0.9, side: DoubleSide });
-  const next = random(21);
+  // Placed by hand. In the first picture two of them cross the sunset beside the tower, and none is stuck behind the text.
   const sails = scatter(
     sail,
     cloth,
-    Array.from({ length: 9 }, () => ({ x: -260 - next() * 620, z: (next() - 0.5) * 900, turn: next() * 6, scale: 1 + next() * 0.7 })),
+    [
+      { x: -833, z: 256, turn: 0.9, scale: 1.5 },
+      { x: -556, z: 133, turn: 2.4, scale: 1.1 },
+      { x: -378, z: 259, turn: 4.1, scale: 1.3 },
+      { x: -339, z: 336, turn: 1.2, scale: 1 },
+      { x: -283, z: -125, turn: 5.2, scale: 1.2 },
+      { x: -411, z: -285, turn: 3.3, scale: 1.6 },
+      { x: -496, z: -159, turn: 0.4, scale: 1.1 },
+      { x: -632, z: -350, turn: 2.9, scale: 1.4 },
+    ],
     SEA_LEVEL,
   );
   return new Group().add(yachts, sails);
