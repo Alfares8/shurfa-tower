@@ -47,13 +47,16 @@ const CLICK_DISTANCE = 5;
 
 /** From best to fastest. A device that cannot keep up moves one step down, never up again. */
 const QUALITIES = [
-  { ratio: 1.5, mirror: 1024, bloom: true },
-  { ratio: 1, mirror: 640, bloom: true },
-  { ratio: 1, mirror: 448, bloom: false },
-  { ratio: 0.75, mirror: 384, bloom: false },
+  { ratio: 1.5, mirror: 1024, samples: 4, bloom: true },
+  { ratio: 1, mirror: 640, samples: 4, bloom: true },
+  { ratio: 1, mirror: 512, samples: 2, bloom: true },
+  { ratio: 1, mirror: 384, samples: 2, bloom: false },
+  { ratio: 0.75, mirror: 384, samples: 2, bloom: false },
 ] as const;
 const SMOOTH_FPS = 48;
 const FRAMES_TO_JUDGE = 45;
+/** The shadow is drawn again when the sun has moved this far, as a cosine: a third of a degree. */
+const SHADOW_STEP = Math.cos(Math.PI / 540);
 
 function createRailingMaterial(sky: SkyUniforms): ShaderMaterial {
   return new ShaderMaterial({
@@ -114,6 +117,8 @@ export class TowerScene {
   readonly #events: SceneEvents;
   readonly #canvas: HTMLCanvasElement;
   readonly #still: boolean;
+  readonly #fixedQuality: boolean;
+  readonly #shadowFrom = new Vector3();
   readonly #levels = new Float32Array(FLATS.length);
   readonly #marks = new Float32Array(FLATS.length);
   readonly #listeners = new AbortController();
@@ -127,10 +132,13 @@ export class TowerScene {
   #judged = { frames: 0, seconds: 0 };
   #changed = true;
 
-  constructor(canvas: HTMLCanvasElement, events: SceneEvents, options: { still: boolean }) {
+  /** `quality` fixes one of the steps from best (0) to fastest, for tests and pictures. */
+  constructor(canvas: HTMLCanvasElement, events: SceneEvents, options: { still: boolean; quality: number | null }) {
     this.#canvas = canvas;
     this.#events = events;
     this.#still = options.still;
+    this.#fixedQuality = options.quality !== null;
+    this.#quality = Math.min(Math.max(options.quality ?? 0, 0), QUALITIES.length - 1);
 
     this.#renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.#renderer.toneMapping = NeutralToneMapping;
@@ -183,7 +191,11 @@ export class TowerScene {
     this.#lamps.uLamps.value = mood.lamps;
     (this.#sea.material as ShaderMaterial).uniforms['waterColor']!.value.copy(mood.water);
     this.#surroundings.update();
-    this.#renderer.shadowMap.needsUpdate = true;
+    const towards = new Vector3(light.x, light.y, light.z);
+    if (this.#shadowFrom.dot(towards) < SHADOW_STEP) {
+      this.#shadowFrom.copy(towards);
+      this.#renderer.shadowMap.needsUpdate = true;
+    }
     this.#changed = true;
   }
 
@@ -353,12 +365,18 @@ export class TowerScene {
   #fit(): void {
     const { clientWidth: width, clientHeight: height } = this.#canvas;
     if (width === 0 || height === 0) return;
+    this.#canvas.dataset['quality'] = String(this.#quality);
     const quality = QUALITIES[this.#quality] as (typeof QUALITIES)[number];
     const ratio = Math.min(window.devicePixelRatio, quality.ratio);
     this.#renderer.setPixelRatio(ratio);
     this.#renderer.setSize(width, height, false);
     this.#composer.setPixelRatio(ratio);
     this.#composer.setSize(width, height);
+    for (const target of [this.#composer.renderTarget1, this.#composer.renderTarget2]) {
+      if (target.samples === quality.samples) continue;
+      target.samples = quality.samples;
+      target.dispose();
+    }
     this.#bloom.enabled = quality.bloom;
     this.#bloom.setSize((width * ratio) / 2, (height * ratio) / 2);
     const mirror = (this.#sea.material as ShaderMaterial).uniforms['mirrorSampler']!.value as Texture;
@@ -368,7 +386,7 @@ export class TowerScene {
 
   #judge(seconds: number): void {
     // The first frames are busy loading, and a hidden page does not draw at all.
-    if (this.#still || seconds > 0.25 || this.#quality === QUALITIES.length - 1) return;
+    if (this.#still || this.#fixedQuality || seconds > 0.25 || this.#quality === QUALITIES.length - 1) return;
     this.#judged.frames += 1;
     if (this.#judged.frames <= 10) return;
     this.#judged.seconds += seconds;
@@ -377,7 +395,6 @@ export class TowerScene {
     this.#judged = { frames: 0, seconds: 0 };
     if (fps >= SMOOTH_FPS) return;
     this.#quality += 1;
-    this.#canvas.dataset['quality'] = String(this.#quality);
     this.#fit();
   }
 

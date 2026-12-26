@@ -17,11 +17,12 @@ export function useTower(canvas: RefObject<HTMLCanvasElement | null>, events: Sc
       .then(({ TowerScene: Scene }) => {
         if (cancelled || !canvas.current) return;
         const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const wanted = new URLSearchParams(location.search).get('quality');
         const forward: SceneEvents = {
           onHover: (flat: Flat | null, at) => latest.current.onHover(flat, at),
           onPick: (flat: Flat | null) => latest.current.onPick(flat),
         };
-        scene = new Scene(canvas.current, forward, { still });
+        scene = new Scene(canvas.current, forward, { still, quality: wanted === null ? null : Number(wanted) });
         setState({ scene, failed: false });
       })
       .catch((error: unknown) => {
