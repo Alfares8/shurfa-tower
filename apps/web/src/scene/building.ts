@@ -199,7 +199,9 @@ function createPosts(material: MeshStandardMaterial): InstancedMesh {
   return posts;
 }
 
-/** Two armchairs on every balcony, turned towards each other and the view. */
+const ROOM_FOR_CHAIRS = 2.7;
+
+/** Two armchairs on every balcony that is deep enough, turned towards each other and the view. */
 function createChairs(concrete: MeshStandardMaterial): InstancedMesh {
   const box = (width: number, height: number, depth: number, x: number, y: number, z: number, tilt = 0): BufferGeometry =>
     new BoxGeometry(width, height, depth).rotateX(tilt).translate(x, y, z);
@@ -210,10 +212,11 @@ function createChairs(concrete: MeshStandardMaterial): InstancedMesh {
     box(0.07, 0.3, 0.62, 0.35, 0.52, 0),
     ...[-0.3, 0.3].flatMap((x) => [-0.26, 0.26].map((z) => box(0.05, 0.34, 0.05, x, 0.17, z))),
   ]);
-  const count = FLATS.length * 2;
+  const terraces = FLATS.filter((flat) => balconyDepth(standAt(flat), flat.floor) > ROOM_FOR_CHAIRS);
+  const count = terraces.length * 2;
   const lamps = new Float32Array(count * 2);
   const chairs = new InstancedMesh(chair, concrete, count);
-  FLATS.forEach((flat, index) => {
+  terraces.forEach((flat, index) => {
     const s = standAt(flat);
     [-1, 1].forEach((side, which) => {
       const front = frontAt(s + side * 1.25);
@@ -221,7 +224,7 @@ function createChairs(concrete: MeshStandardMaterial): InstancedMesh {
       const angle = Math.atan2(front.nx, front.nz) + side * 0.42;
       const at = index * 2 + which;
       place(chairs, at, lift({ x: front.x + front.nx * out, z: front.z + front.nz * out }, floorLevel(flat.floor)), { nx: Math.sin(angle), nz: Math.cos(angle) }, new Vector3(1, 1, 1));
-      lamps.set([index, 0.62], at * 2);
+      lamps.set([flat.index, 0.34], at * 2);
     });
   });
   chair.setAttribute('lamp', new InstancedBufferAttribute(lamps, 2));
@@ -293,7 +296,7 @@ export function createBuilding(facade: ShaderMaterial, railing: ShaderMaterial, 
   plant.castShadow = plant.receiveShadow = true;
 
   const group = new Group();
-  const details = [glass, new Mesh(railings.rail, bronze), createPosts(metal), createChairs(createConcrete(lamps, '#a98a6c'))];
+  const details = [glass, new Mesh(railings.rail, bronze), createPosts(metal), createChairs(createConcrete(lamps, '#d6c6b2'))];
   for (const detail of details) detail.layers.set(DETAILS);
   group.add(front, slabs, createDividers(plain), createColumns(plain), plant, ...details);
   return { group, pickable: [front, slabs] };
