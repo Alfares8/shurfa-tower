@@ -27,6 +27,7 @@ import type { Water } from 'three/examples/jsm/objects/Water.js';
 import { createBuilding, DETAILS, flatOfFace, LOBBY_STATE, standAt, STATE_COUNT, type Building } from './building.ts';
 import { createFacadeMaterial, FlatStates } from './facade.ts';
 import { moodAt } from './mood.ts';
+import { Pace } from './pace.ts';
 import { CameraRig } from './rig.ts';
 import { applyMood, createSky, createSkyUniforms, SKY_GLSL, type SkyUniforms } from './sky.ts';
 import { createSurroundings, type Surroundings } from './surroundings.ts';
@@ -46,15 +47,13 @@ const DRIFT = 0.012;
 const MOON: SunPosition = { altitude: 48, azimuth: 205 };
 const CLICK_DISTANCE = 5;
 
-/** From best to fastest. A device that cannot keep up moves one step down, never up again. */
+/** From best to fastest. */
 const QUALITIES = [
   { ratio: 1.5, mirror: 1024, bloom: true },
   { ratio: 1, mirror: 640, bloom: true },
   { ratio: 1, mirror: 448, bloom: false },
   { ratio: 0.75, mirror: 384, bloom: false },
 ] as const;
-const SMOOTH_FPS = 48;
-const FRAMES_TO_JUDGE = 45;
 /** The shadow is drawn again when the sun has moved this far, as a cosine: three quarters of a degree. */
 const SHADOW_STEP = Math.cos(Math.PI / 240);
 /** While the sun moves, every frame costs more. Such frames say little about the frames to come. */
@@ -130,8 +129,7 @@ export class TowerScene {
   #selected: number | null = null;
   #pointer: { x: number; y: number; travelled: number } | null = null;
   #lastFrame = 0;
-  #quality = 0;
-  #judged = { frames: 0, seconds: 0 };
+  readonly #pace: Pace;
   #sunMovedAt = 0;
   #changed = true;
 
@@ -141,7 +139,7 @@ export class TowerScene {
     this.#events = events;
     this.#still = options.still;
     this.#fixedQuality = options.quality !== null;
-    this.#quality = Math.min(Math.max(options.quality ?? 0, 0), QUALITIES.length - 1);
+    this.#pace = new Pace(options.quality ?? 0, QUALITIES.length - 1);
 
     this.#renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.#renderer.toneMapping = NeutralToneMapping;
@@ -370,8 +368,8 @@ export class TowerScene {
   #fit(): void {
     const { clientWidth: width, clientHeight: height } = this.#canvas;
     if (width === 0 || height === 0) return;
-    this.#canvas.dataset['quality'] = String(this.#quality);
-    const quality = QUALITIES[this.#quality] as (typeof QUALITIES)[number];
+    this.#canvas.dataset['quality'] = String(this.#pace.step);
+    const quality = QUALITIES[this.#pace.step] as (typeof QUALITIES)[number];
     const ratio = Math.min(window.devicePixelRatio, quality.ratio);
     this.#renderer.setPixelRatio(ratio);
     this.#renderer.setSize(width, height, false);
@@ -385,21 +383,10 @@ export class TowerScene {
   }
 
   #judge(seconds: number): void {
-    // The first frames are busy loading, and a hidden page does not draw at all.
-    if (this.#still || this.#fixedQuality || seconds > 0.25 || this.#quality === QUALITIES.length - 1) return;
-    if (this.#quality > 0 && performance.now() - this.#sunMovedAt < SETTLED_AFTER) {
-      this.#judged = { frames: 0, seconds: 0 };
-      return;
-    }
-    this.#judged.frames += 1;
-    if (this.#judged.frames <= 10) return;
-    this.#judged.seconds += seconds;
-    if (this.#judged.frames < FRAMES_TO_JUDGE) return;
-    const fps = (this.#judged.frames - 10) / this.#judged.seconds;
-    this.#judged = { frames: 0, seconds: 0 };
-    if (fps >= SMOOTH_FPS) return;
-    this.#quality += 1;
-    this.#fit();
+    // A long gap means that the page was hidden.
+    if (this.#still || this.#fixedQuality || seconds > 0.25) return;
+    if (this.#pace.step > 0 && performance.now() - this.#sunMovedAt < SETTLED_AFTER) this.#pace.restart();
+    else if (this.#pace.frame(seconds)) this.#fit();
   }
 
   #frame(time: number): void {
