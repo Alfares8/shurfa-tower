@@ -25,7 +25,7 @@ export function Plan({ flat, sun }: PlanProps) {
   const angle = (sun.azimuth * Math.PI) / 180;
 
   return (
-    <svg viewBox={`${center.x - box} ${center.z - box} ${box * 2} ${box * 2}`} className="size-40 shrink-0" role="img" aria-label={texts.plan}>
+    <svg viewBox={`${center.x - box} ${center.z - box} ${box * 2} ${box * 2}`} className="size-28 shrink-0 min-[360px]:size-40" role="img" aria-label={texts.plan}>
       <circle cx={center.x} cy={center.z} r={orbit} className="fill-none stroke-cream/25" strokeWidth={0.12} strokeDasharray="0.5 0.7" />
       <path d={balcony} className="fill-lamp/35 stroke-lamp" strokeWidth={0.16} />
       <path d={rooms} className="fill-cream/12 stroke-cream" strokeWidth={0.34} strokeLinejoin="round" />

@@ -16,13 +16,14 @@ import {
   WebGLRenderer,
   WebGLRenderTarget,
   type Mesh,
+  type Texture,
 } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type { Water } from 'three/examples/jsm/objects/Water.js';
-import { createBuilding, flatOfFace, LOBBY_STATE, STATE_COUNT, type Building } from './building.ts';
+import { createBuilding, DETAILS, flatOfFace, LOBBY_STATE, standAt, STATE_COUNT, type Building } from './building.ts';
 import { createFacadeMaterial, FlatStates } from './facade.ts';
 import { moodAt } from './mood.ts';
 import { CameraRig } from './rig.ts';
@@ -43,6 +44,16 @@ const DRIFT = 0.012;
 /** From here the moon lights the scene once the sun has gone. */
 const MOON: SunPosition = { altitude: 48, azimuth: 205 };
 const CLICK_DISTANCE = 5;
+
+/** From best to fastest. A device that cannot keep up moves one step down, never up again. */
+const QUALITIES = [
+  { ratio: 1.5, mirror: 1024, bloom: true },
+  { ratio: 1, mirror: 640, bloom: true },
+  { ratio: 1, mirror: 448, bloom: false },
+  { ratio: 0.75, mirror: 384, bloom: false },
+] as const;
+const SMOOTH_FPS = 48;
+const FRAMES_TO_JUDGE = 45;
 
 function createRailingMaterial(sky: SkyUniforms): ShaderMaterial {
   return new ShaderMaterial({
@@ -112,6 +123,8 @@ export class TowerScene {
   #selected: number | null = null;
   #pointer: { x: number; y: number; travelled: number } | null = null;
   #lastFrame = 0;
+  #quality = 0;
+  #judged = { frames: 0, seconds: 0 };
   #changed = true;
 
   constructor(canvas: HTMLCanvasElement, events: SceneEvents, options: { still: boolean }) {
@@ -140,6 +153,7 @@ export class TowerScene {
     this.#sun.target.position.set(0, 14, 0);
     this.#scene.add(createSky(this.#sky), this.#building.group, this.#surroundings.group, this.#sea, this.#sun, this.#sun.target, this.#ambient);
 
+    this.#camera.layers.enable(DETAILS);
     const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 });
     this.#composer = new EffectComposer(this.#renderer, target);
     this.#bloom = new UnrealBloomPass(new Vector2(1, 1), 0.3, 0.8, 0.95);
@@ -255,16 +269,14 @@ export class TowerScene {
     return this.#still ? 0 : duration;
   }
 
-  /** The best place on a balcony: where it is deepest, but not right next to a neighbour. */
-  #frontOf({ from, to, floor }: Flat): { heading: number; position: Vector3 } {
-    const margin = (to - from) * 0.24;
-    let best = (from + to) / 2;
-    for (let s = from + margin; s <= to - margin; s += 0.5) if (balconyDepth(s, floor) > balconyDepth(best, floor)) best = s;
-    const front = frontAt(best);
-    const depth = balconyDepth(best, floor) * 0.42;
+  /** Close to the glass, so floor and ceiling frame the view. */
+  #frontOf(flat: Flat): { heading: number; position: Vector3 } {
+    const s = standAt(flat);
+    const front = frontAt(s);
+    const depth = Math.max(balconyDepth(s, flat.floor) - 2.75, 0.35);
     return {
       heading: Math.atan2(front.nx, front.nz),
-      position: new Vector3(front.x + front.nx * depth, floorLevel(floor) + 1.62, front.z + front.nz * depth),
+      position: new Vector3(front.x + front.nx * depth, floorLevel(flat.floor) + 1.62, front.z + front.nz * depth),
     };
   }
 
@@ -341,16 +353,36 @@ export class TowerScene {
   #fit(): void {
     const { clientWidth: width, clientHeight: height } = this.#canvas;
     if (width === 0 || height === 0) return;
-    const ratio = Math.min(window.devicePixelRatio, width < 600 ? 1.75 : 1.5);
+    const quality = QUALITIES[this.#quality] as (typeof QUALITIES)[number];
+    const ratio = Math.min(window.devicePixelRatio, quality.ratio);
     this.#renderer.setPixelRatio(ratio);
     this.#renderer.setSize(width, height, false);
     this.#composer.setPixelRatio(ratio);
     this.#composer.setSize(width, height);
+    this.#bloom.enabled = quality.bloom;
     this.#bloom.setSize((width * ratio) / 2, (height * ratio) / 2);
+    const mirror = (this.#sea.material as ShaderMaterial).uniforms['mirrorSampler']!.value as Texture;
+    mirror.renderTarget?.setSize(quality.mirror, quality.mirror / 2);
     this.#changed = true;
   }
 
+  #judge(seconds: number): void {
+    // The first frames are busy loading, and a hidden page does not draw at all.
+    if (this.#still || seconds > 0.25 || this.#quality === QUALITIES.length - 1) return;
+    this.#judged.frames += 1;
+    if (this.#judged.frames <= 10) return;
+    this.#judged.seconds += seconds;
+    if (this.#judged.frames < FRAMES_TO_JUDGE) return;
+    const fps = (this.#judged.frames - 10) / this.#judged.seconds;
+    this.#judged = { frames: 0, seconds: 0 };
+    if (fps >= SMOOTH_FPS) return;
+    this.#quality += 1;
+    this.#canvas.dataset['quality'] = String(this.#quality);
+    this.#fit();
+  }
+
   #frame(time: number): void {
+    this.#judge((time - this.#lastFrame) / 1000);
     const seconds = Math.min((time - this.#lastFrame) / 1000, 0.05);
     this.#lastFrame = time;
     const gliding = this.rig.update(seconds, this.#pointer !== null);

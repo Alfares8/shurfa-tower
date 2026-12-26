@@ -1,10 +1,11 @@
-import { balconyDepth, FLATS, FLOOR_HEIGHT, FLOORS, floorLevel, frontAt, LOBBY, PERIMETER, SLAB, type FrontPoint } from '@shurfa/core';
+import { balconyDepth, FLATS, FLOOR_HEIGHT, FLOORS, floorLevel, frontAt, LOBBY, PERIMETER, SLAB, type Flat, type FrontPoint } from '@shurfa/core';
 import {
   BoxGeometry,
   BufferAttribute,
   BufferGeometry,
   CylinderGeometry,
   Group,
+  InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
   Mesh,
@@ -13,6 +14,7 @@ import {
   ShaderMaterial,
   Vector3,
 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LAMP_COLOR, STATES_GLSL, type LampUniforms } from './facade.ts';
 
 /** Collects quads into one geometry and turns every face towards its normal. */
@@ -54,6 +56,9 @@ class QuadBuilder {
 export const LOBBY_STATE = FLATS.length;
 export const STATE_COUNT = FLATS.length + 1;
 
+/** Layer of things too small to be missed in the water. The mirror image leaves them out. */
+export const DETAILS = 1;
+
 const RING = 288;
 const UP = new Vector3(0, 1, 0);
 const DOWN = new Vector3(0, -1, 0);
@@ -77,6 +82,14 @@ function edgeNormal(s: number, floor: number): Vector3 {
   const a = edgeAt(s - 0.05, floor);
   const b = edgeAt(s + 0.05, floor);
   return new Vector3(b.z - a.z, 0, -(b.x - a.x)).normalize();
+}
+
+/** The best place on a balcony: where it is deepest, but not right next to a neighbour. */
+export function standAt({ from, to, floor }: Flat): number {
+  const margin = (to - from) * 0.24;
+  let best = (from + to) / 2;
+  for (let s = from + margin; s <= to - margin; s += 0.5) if (balconyDepth(s, floor) > balconyDepth(best, floor)) best = s;
+  return best;
 }
 
 /** Balcony slabs. Each piece knows whose lamp shines on it from below or above. */
@@ -156,9 +169,9 @@ function createRailings(): { glass: BufferGeometry; rail: BufferGeometry } {
       const [a, b] = [edgeAt(s0, floor, 0.07), edgeAt(s1, floor, 0.07)];
       const [n0, n1] = [edgeNormal(s0, floor), edgeNormal(s1, floor)];
       glass.add([lift(a, base), lift(a, base + 1.05), lift(b, base + 1.05), lift(b, base)], [n0, n0, n1, n1]);
-      const [outA, outB] = [edgeAt(s0, floor, 0.03), edgeAt(s1, floor, 0.03)];
-      const [inA, inB] = [edgeAt(s0, floor, 0.11), edgeAt(s1, floor, 0.11)];
-      const [low, high] = [base + 1.05, base + 1.1];
+      const [outA, outB] = [edgeAt(s0, floor, 0.04), edgeAt(s1, floor, 0.04)];
+      const [inA, inB] = [edgeAt(s0, floor, 0.1), edgeAt(s1, floor, 0.1)];
+      const [low, high] = [base + 1.05, base + 1.08];
       rail.add([lift(outA, low), lift(outA, high), lift(outB, high), lift(outB, low)], [n0, n0, n1, n1]);
       rail.add([lift(outA, high), lift(inA, high), lift(inB, high), lift(outB, high)], [UP]);
       const [m0, m1] = [n0.clone().negate(), n1.clone().negate()];
@@ -186,6 +199,35 @@ function createPosts(material: MeshStandardMaterial): InstancedMesh {
   return posts;
 }
 
+/** Two armchairs on every balcony, turned towards each other and the view. */
+function createChairs(concrete: MeshStandardMaterial): InstancedMesh {
+  const box = (width: number, height: number, depth: number, x: number, y: number, z: number, tilt = 0): BufferGeometry =>
+    new BoxGeometry(width, height, depth).rotateX(tilt).translate(x, y, z);
+  const chair = mergeGeometries([
+    box(0.62, 0.14, 0.6, 0, 0.4, 0),
+    box(0.62, 0.56, 0.1, 0, 0.7, -0.3, -0.2),
+    box(0.07, 0.3, 0.62, -0.35, 0.52, 0),
+    box(0.07, 0.3, 0.62, 0.35, 0.52, 0),
+    ...[-0.3, 0.3].flatMap((x) => [-0.26, 0.26].map((z) => box(0.05, 0.34, 0.05, x, 0.17, z))),
+  ]);
+  const count = FLATS.length * 2;
+  const lamps = new Float32Array(count * 2);
+  const chairs = new InstancedMesh(chair, concrete, count);
+  FLATS.forEach((flat, index) => {
+    const s = standAt(flat);
+    [-1, 1].forEach((side, which) => {
+      const front = frontAt(s + side * 1.25);
+      const out = Math.max(balconyDepth(s + side * 1.25, flat.floor) - 0.85, 0.45);
+      const angle = Math.atan2(front.nx, front.nz) + side * 0.42;
+      const at = index * 2 + which;
+      place(chairs, at, lift({ x: front.x + front.nx * out, z: front.z + front.nz * out }, floorLevel(flat.floor)), { nx: Math.sin(angle), nz: Math.cos(angle) }, new Vector3(1, 1, 1));
+      lamps.set([index, 0.62], at * 2);
+    });
+  });
+  chair.setAttribute('lamp', new InstancedBufferAttribute(lamps, 2));
+  return chairs;
+}
+
 /** Walls between neighbouring balconies. */
 function createDividers(material: MeshStandardMaterial): InstancedMesh {
   const height = FLOOR_HEIGHT - SLAB;
@@ -211,8 +253,8 @@ function createColumns(material: MeshStandardMaterial): InstancedMesh {
 }
 
 /** Concrete that also shows the light falling out of the rooms next to it. */
-function createConcrete(lamps: LampUniforms): MeshStandardMaterial {
-  const concrete = new MeshStandardMaterial({ color: '#efe5d8', roughness: 0.82 });
+function createConcrete(lamps: LampUniforms, color: string): MeshStandardMaterial {
+  const concrete = new MeshStandardMaterial({ color, roughness: 0.82 });
   concrete.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, lamps);
     shader.vertexShader = shader.vertexShader
@@ -233,11 +275,13 @@ export interface Building {
 
 export function createBuilding(facade: ShaderMaterial, railing: ShaderMaterial, lamps: LampUniforms): Building {
   const metal = new MeshStandardMaterial({ color: '#4a3a2e', roughness: 0.42, metalness: 0.7 });
+  const bronze = new MeshStandardMaterial({ color: '#c2a37d', roughness: 0.5, metalness: 0.35 });
+  const concrete = createConcrete(lamps, '#efe5d8');
   const plain = new MeshStandardMaterial({ color: '#efe5d8', roughness: 0.82 });
 
   const front = new Mesh(createFront(), facade);
   front.castShadow = true;
-  const slabs = new Mesh(createSlabs(), createConcrete(lamps));
+  const slabs = new Mesh(createSlabs(), concrete);
   slabs.castShadow = slabs.receiveShadow = true;
   const railings = createRailings();
   const glass = new Mesh(railings.glass, railing);
@@ -249,7 +293,9 @@ export function createBuilding(facade: ShaderMaterial, railing: ShaderMaterial, 
   plant.castShadow = plant.receiveShadow = true;
 
   const group = new Group();
-  group.add(front, slabs, glass, new Mesh(railings.rail, metal), createPosts(metal), createDividers(plain), createColumns(plain), plant);
+  const details = [glass, new Mesh(railings.rail, bronze), createPosts(metal), createChairs(createConcrete(lamps, '#a98a6c'))];
+  for (const detail of details) detail.layers.set(DETAILS);
+  group.add(front, slabs, createDividers(plain), createColumns(plain), plant, ...details);
   return { group, pickable: [front, slabs] };
 }
 

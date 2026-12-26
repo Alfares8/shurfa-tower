@@ -11,7 +11,7 @@ export function LanguageSwitch({ language, label, onChange }: LanguageSwitchProp
     <select
       aria-label={label}
       value={language}
-      className="min-h-11 border-b border-line bg-transparent hover:border-cream"
+      className="min-h-11 bg-dusk/70 px-3 hover:bg-dusk"
       onChange={(event) => onChange(event.target.value as Language)}
     >
       {LANGUAGE_IDS.map((id) => (

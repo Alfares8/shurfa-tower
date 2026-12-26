@@ -50,7 +50,9 @@ export const Search = memo(function Search({ wishes, found, onWishes, onPick }: 
       <label>
         <span className="flex items-baseline justify-between gap-4">
           {texts.upTo}
-          <output className="font-medium tabular-nums">{price(maxPrice)}</output>
+          <span className="font-medium tabular-nums" aria-hidden="true">
+            {price(maxPrice)}
+          </span>
         </span>
         <input
           type="range"

@@ -23,6 +23,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LAMP_COLOR } from './facade.ts';
+import { DETAILS } from './building.ts';
 import { SKY_GLSL, type SkyUniforms } from './sky.ts';
 import { SEA_LEVEL } from './water.ts';
 
@@ -291,6 +292,8 @@ export function createSurroundings(sky: SkyUniforms, uLamps: { value: number }):
   const bed = scatter(new BoxGeometry(0.75, 0.32, 1.9).translate(0, 0.35, 0), cloth, beds, 0.05);
   const shade = scatter(mergeGeometries([new ConeGeometry(1.5, 0.55, 8, 1, true).translate(0, 2.7, 0), new CylinderGeometry(0.04, 0.04, 2.6, 6).translate(0, 1.3, 0)]), cloth, shades);
   bed.castShadow = shade.castShadow = true;
+  bed.layers.set(DETAILS);
+  shade.layers.set(DETAILS);
   group.add(bed, shade);
 
   const lamps: Spot[] = [];
@@ -305,6 +308,7 @@ export function createSurroundings(sky: SkyUniforms, uLamps: { value: number }):
   );
   const glow = scatter(new PlaneGeometry(9, 9).rotateX(-Math.PI / 2), createGlowMaterial(uLamps), lamps, 0.36);
   glow.renderOrder = 1;
+  glow.layers.set(DETAILS);
   group.add(glow, createCity(sky, uLamps), createBoats());
 
   return {

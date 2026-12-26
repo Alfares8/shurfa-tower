@@ -32,7 +32,7 @@ export class CameraRig {
 
   standAt(stand: Standpoint): void {
     this.#stand = stand;
-    this.#look = { heading: 0, pitch: -0.03 };
+    this.#look = { heading: 0, pitch: -0.12 };
     this.#speed = { x: 0, y: 0 };
   }
 
@@ -67,7 +67,7 @@ export class CameraRig {
     camera.position.copy(air);
     camera.up.copy(UP);
     camera.lookAt(this.focus);
-    camera.fov = lerp(width < height ? 38 : 28, width < height ? 72 : 58, this.step);
+    camera.fov = lerp(width < height ? 38 : 28, width < height ? 76 : 62, this.step);
 
     if (this.step > 0) {
       const { position, heading } = this.#stand;

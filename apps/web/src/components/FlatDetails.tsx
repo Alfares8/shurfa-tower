@@ -18,7 +18,7 @@ interface FlatDetailsProps {
 }
 
 export function FlatDetails({ flat, taken, season, sun, client, reservation, onReservation, onStand, onBack }: FlatDetailsProps) {
-  const { texts, price, area, number, list } = useLocale();
+  const { texts, direction, price, area, number, list } = useLocale();
   const spans = sunHours(flat, season);
   return (
     <div className="grid gap-4">
@@ -30,7 +30,7 @@ export function FlatDetails({ flat, taken, season, sun, client, reservation, onR
           <h2 className="text-7xl leading-none font-semibold" dir="ltr">
             {flat.id}
           </h2>
-          <p className="mt-3 text-2xl font-medium text-lamp tabular-nums">{price(flat.price)}</p>
+          <p className="mt-3 text-xl font-medium text-lamp tabular-nums min-[360px]:text-2xl">{price(flat.price)}</p>
         </div>
         <Plan flat={flat} sun={sun} />
       </div>
@@ -40,7 +40,7 @@ export function FlatDetails({ flat, taken, season, sun, client, reservation, onR
         <Fact label={texts.area}>{area(flat.area)}</Fact>
         <Fact label={texts.balcony}>{area(flat.balcony)}</Fact>
         <Fact label={texts.view}>{list(flat.views.map((view) => texts.views[view]))}</Fact>
-        <Fact label={texts.sun}>{spans.length > 0 ? spans.map(formatSpan).join(', ') : texts.noSun}</Fact>
+        <Fact label={texts.sun}>{spans.length > 0 ? spans.map(formatSpan).join(direction === 'rtl' ? '، ' : ', ') : texts.noSun}</Fact>
       </dl>
 
       <button type="button" className="min-h-12 bg-lamp px-4 font-semibold text-dusk hover:bg-[#ffce8c]" onClick={onStand}>
